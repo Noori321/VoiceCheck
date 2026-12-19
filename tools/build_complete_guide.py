@@ -1,0 +1,180 @@
+"""Build the beginner guide from verified project files and saved reports."""
+from pathlib import Path
+import csv
+from xml.sax.saxutils import escape
+from reportlab.lib import colors
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.pagesizes import A4
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak, Preformatted
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / 'output/pdf/VoiceCheck_Complete_Project_Guide.pdf'
+OUT.parent.mkdir(parents=True, exist_ok=True)
+RUN = '20261205_101420_772501'
+styles = getSampleStyleSheet()
+styles.add(ParagraphStyle(name='TitleVC', fontName='Helvetica-Bold', fontSize=27, leading=33, textColor=colors.HexColor('#13354b'), spaceAfter=15))
+styles.add(ParagraphStyle(name='HeadingVC', fontName='Helvetica-Bold', fontSize=17, leading=22, textColor=colors.HexColor('#146858'), spaceAfter=12))
+styles.add(ParagraphStyle(name='SubVC', fontName='Helvetica-Bold', fontSize=11, leading=15, spaceBefore=11, spaceAfter=5))
+styles.add(ParagraphStyle(name='BodyVC', fontName='Helvetica', fontSize=10.3, leading=15, spaceAfter=8))
+styles.add(ParagraphStyle(name='SmallVC', fontName='Helvetica', fontSize=8.6, leading=12, spaceAfter=6))
+styles.add(ParagraphStyle(name='CodeVC', fontName='Courier', fontSize=7.8, leading=11, backColor=colors.HexColor('#edf3f6'), borderPadding=8, spaceBefore=7, spaceAfter=12))
+story=[]
+def p(text): story.append(Paragraph(text, styles['BodyVC']))
+def sub(text): story.append(Paragraph(text, styles['SubVC']))
+def code(text): story.append(Preformatted(text, styles['CodeVC']))
+def page(n,title):
+    if story: story.append(PageBreak())
+    story.append(Paragraph(f'VOICECHECK / BEGINNER GUIDE / {n:02d}',styles['SmallVC']))
+    story.append(Paragraph(title,styles['HeadingVC']))
+def table(rows,widths):
+    data=[[Paragraph(escape(str(c)), styles['SmallVC']) for c in row] for row in rows]
+    t=Table(data,colWidths=widths,hAlign='LEFT')
+    t.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#dfeee9')),('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),8),('RIGHTPADDING',(0,0),(-1,-1),8),('TOPPADDING',(0,0),(-1,-1),7),('BOTTOMPADDING',(0,0),(-1,-1),6),('LINEBELOW',(0,0),(-1,0),0.7,colors.HexColor('#146858')),('LINEBELOW',(0,1),(-1,-1),0.3,colors.HexColor('#d4dfe5'))]))
+    story.append(t); story.append(Spacer(1,10))
+
+page(1,'Your project: what it does and its current state')
+story.append(Paragraph('AI-Generated Voice Detection<br/>Using Deep Learning',styles['TitleVC']))
+p('A simple guide to the data, code, trained models, website, results and next steps. Prepared on 6 December 2026. This guide describes the actual files and completed English experiment in your project.')
+sub('The main idea')
+p('A user uploads a speech recording. The program converts the audio into a standard input, sends the same recording to two separate models, and displays each model\'s Real/Fake prediction. You compare a CNN trained from scratch with transfer learning using pretrained Wav2Vec2.')
+code('Recording -> audio preparation -> CNN -> Real/Fake score\n                             -> Wav2Vec2 -> Real/Fake score')
+table([['Part','Verified state'],['English dataset','Downloaded, extracted, checked and split'],['CNN and Wav2Vec2','Both trained; best checkpoints saved'],['Testing','Both in-domain and cross-domain tests finished'],['Django application','Implemented; 16 application tests passed'],['Dataset preparation tests','4 tests passed'],['Research paper','Results are available; paper writing is still a separate task']], [155,335])
+p('<b>Important:</b> the software and this experiment are complete. Reliable detection of all real-world voices is not established. Cross-domain results show that both models can make many mistakes on different recording sources and voice generators.')
+sub('How to read this guide')
+p('Pages 2-3 explain the data and folders. Pages 4-7 explain the code and results. Page 8 shows how to run the website. Page 9 explains retraining with more data. Pages 10-11 cover troubleshooting, code reading and your paper.')
+
+page(2,'The dataset and why we divide it')
+p('The current experiment uses <b>English only from XMAD-Bench</b>. A label of <b>0 means Real</b> and <b>1 means Fake</b>. Labels come from dataset metadata; the model does not invent training labels.')
+table([['Split / file','Recordings','Real / Fake','Purpose'],['train.csv','69,550','34,775 / 34,775','Teach both models'],['dev.csv','5,450','2,725 / 2,725','Choose the best epoch'],['test_id.csv','21,368','10,684 / 10,684','Test within the source domain'],['test_ood.csv','39,690','19,845 / 19,845','Test a different source and generators']], [103,70,118,199])
+p('<b>Total: 136,058 recordings.</b> Training has 796 speaker IDs; development has 89; the in-domain test has 222; the cross-domain test has 3. All recordings are 16 kHz mono. Their total original duration is approximately 230.45 hours.')
+sub('How the split was made')
+p('The official CommonVoice training partition contains 75,000 recordings. We split its speakers using seed 42, holding out 10% of speakers for development. This produces 5,450 development recordings, rather than exactly 10% of recordings. Real/fake source pairs stay together.')
+p('The released CommonVoice partition named val is kept as the <b>in-domain test</b>. All English M-AILABS recordings form the <b>cross-domain test</b>. These tests do not select the best epoch. eval.csv is an identical alias of test_ood.csv for code compatibility; it is not an additional dataset.')
+sub('Checks already completed')
+p('Every recording passed the shared audio preprocessing. There were zero invalid inputs, zero overlapping speaker IDs between splits, and zero identical processed waveforms across splits. Exact waveform hashes do not rule out every near-duplicate or possible source relationship.')
+code('Raw audio: dataset/raw/XMAD-Bench/en\nSplit lists and audits: artifacts/xmad_en/manifests\nReadiness and counts: summary.json\nPer-file audio checks: audio_audit.jsonl')
+
+page(3,'Project folders and the job of each file')
+p('Project folder: <b>D:\\2end semester\\Deep\\project</b>. You run commands from this folder. A Python file contains instructions; a checkpoint contains learned weights; a manifest CSV tells the code which audio files to use.')
+table([['File or folder','What it does'],['dataset/raw/XMAD-Bench/en','Original extracted English audio and metadata'],['voice_detection/xmad.py','Safely extracts English data, checks labels/audio, creates train/dev/test lists'],['voice_detection/audio.py','Decodes and standardizes audio for training and prediction'],['voice_detection/data.py','Reads manifests and supplies audio/label pairs; also contains the older ASVspoof preparation'],['voice_detection/models.py','Defines the CNN and Wav2Vec2 classifier architectures'],['voice_detection/pipeline.py','Training loop, checkpoint loading, evaluation and metrics'],['train_gpu.py','Runs both models on CUDA and writes a separate experiment folder'],['detector/forms.py','Checks model choice, file extension and upload size'],['detector/views.py','Handles the web request and sends results to the page'],['detector/service.py','Loads/caches trained models and produces prediction scores'],['detector/templates/detector/index.html','The upload page and prediction display'],['webapp/settings.py and urls.py','Django configuration, model location and page routing'],['manage.py','Starts Django and runs its tests/checks'],['project.py','Older helper commands; its default paths target older models'],['tools/download_xmad.py','Download helper; not needed every time you run the website'],['tests/test_xmad.py; detector/tests.py','Dataset preparation tests and web/application tests'],['output/pdf; README.md; requirements*.txt','Guides, project documentation and dependency lists']], [200,290])
+p('<b>Two environments:</b> .venv is the general environment; .venv-gpu contains working CUDA PyTorch. Use .venv-gpu for the GPU training commands in this guide. The old ASVspoof data and experiments remain separate.')
+
+page(4,'How audio preparation and the CNN work')
+sub('Step 1 - Make different audio files comparable')
+p('In audio.py, <b>load_audio()</b> reads the recording using SoundFile. Stereo channels are averaged into mono. If the sample rate differs from 16,000 samples per second, the code resamples it.')
+p('The model uses a <b>4-second center window</b>. Long files contribute their middle four seconds. Short files repeat until four seconds are available. The final input has 64,000 float samples. Invalid values, silence and extremely short inputs are rejected. In web uploads, the duration limit is 60 seconds.')
+p('Training, testing and website prediction use this same preparation. This consistency matters: changing preparation only on the website can make predictions different from your evaluation.')
+sub('Step 2 - Convert sound into a representation for the CNN')
+p('In models.py, <b>SpectrogramCNN</b> makes a log-mel spectrogram. Think of it as an image showing how energy changes across frequency and time. The settings are 64 mel bands, FFT size 512 and hop length 160. Each spectrogram is normalized before classification.')
+sub('Step 3 - Learn useful patterns')
+p('Three convolution blocks use 16, 32 and 64 channels. Each block includes convolution, batch normalization, ReLU and pooling. These operations learn patterns in the spectrogram and reduce its size. Global average pooling collects the learned features, dropout helps reduce overfitting, and a final linear layer produces two outputs.')
+code('waveform -> log-mel spectrogram -> normalize\n -> convolution blocks -> pooled features -> 2 outputs\n -> softmax -> Real score and Fake score')
+p('The CNN starts with randomly initialized weights. Training changes its network weights to reduce classification errors. It does not compare an upload with a stored list of voices or identify the speaker.')
+sub('What this means for a recording')
+p('A longer upload is not analyzed from beginning to end. A result describes the selected center window. If speech is only at the beginning or end, the chosen window may be unrepresentative. Multi-window prediction is a possible future improvement, not a feature of the current code.')
+
+page(5,'Why Wav2Vec2 is used and how training works')
+sub('Transfer learning in simple words')
+p('Wav2Vec2 has already learned useful representations of speech during pretraining. Your project reuses those representations to classify Real/Fake audio. This lets you compare a model trained from scratch with a model that starts from prior speech knowledge.')
+p('In models.py, <b>TransferModel</b> uses torchaudio WAV2VEC2_BASE. Its pretrained backbone is <b>frozen</b>: those weights do not change. For each recording, the code takes the last feature layer and combines its mean and standard deviation into 1,536 numbers.')
+p('A small classifier head applies LayerNorm, a 1,536-to-128 linear layer, ReLU, dropout and a final two-output layer. <b>Only this head is trained.</b> Describe this as frozen-feature transfer learning, not full Wav2Vec2 fine-tuning.')
+sub('What happens when you launch training')
+p('1. train_gpu.py checks CUDA, creates a new experiment folder and copies the manifests. It records the package versions, GPU and settings.')
+p('2. pipeline.py reads train.csv and dev.csv. AudioDataset loads audio/label pairs. For Wav2Vec2, embeddings for these two splits are computed once and reused while training the head.')
+p('3. Training uses batches, cross-entropy loss and the AdamW optimizer. Loss measures prediction error; the optimizer changes trainable weights to reduce it. A batch is a small group processed together. An epoch is one pass through the training split.')
+p('4. After each epoch, the code evaluates development macro F1. It saves a checkpoint only when that score improves. It stops after five epochs without improvement, up to the requested maximum.')
+table([['Setting','Completed experiment'],['GPU','NVIDIA GeForce RTX 3050 Laptop GPU'],['Maximum epochs / seed','20 / 42'],['CNN / transfer batch size','8 / 2'],['CNN training','7 epochs; best checkpoint from epoch 2'],['Wav2Vec2 head training','10 epochs; best checkpoint from epoch 5']], [210,280])
+p('Early stopping is normal. The saved model comes from the best development epoch, rather than necessarily the last epoch.')
+
+page(6,'Evaluation: your completed results')
+p('Both models have finished training and both test sets have finished evaluation. Metrics below come from the saved full-data run, not the tiny software test. Precision, recall and F1 in this table treat <b>Fake as the positive class</b>.')
+rows=[['Test / model','Accuracy','Precision','Recall','F1','Time']]
+for folder,label in [('in_domain','In-domain'),('cross_domain','Cross-domain')]:
+    with (ROOT/f'artifacts/runs/{RUN}/reports/{folder}/comparison.csv').open(newline='') as f:
+        for r in csv.DictReader(f):
+            rows.append([label+' / '+('CNN' if r['model']=='cnn' else 'Wav2Vec2')]+[f"{float(r[k])*100:.2f}%" for k in ['accuracy','precision','recall','f1']]+[f"{float(r['mean_inference_ms']):.1f} ms"])
+table(rows,[125,70,75,70,70,80])
+sub('What each measurement means')
+p('<b>Accuracy:</b> percentage of all recordings classified correctly.<br/><b>Precision:</b> among recordings predicted Fake, how many really are Fake.<br/><b>Recall:</b> among actual Fake recordings, how many are detected.<br/><b>F1:</b> balances fake-class precision and recall.<br/><b>Macro F1:</b> averages the Real and Fake class F1 scores equally.')
+p('<b>Inference time:</b> mean time per recording, measured on CUDA at batch size 1 after warm-up. It includes decoding, preprocessing and model prediction, but excludes initial model loading and web upload. Website inference currently uses CPU, so website times can differ.')
+sub('Confusion matrix: count the actual mistakes')
+table([['Test / model','Real -> Real','Real -> Fake','Fake -> Real','Fake -> Fake'],['In-domain / CNN','10,675','9','4','10,680'],['In-domain / Wav2Vec2','10,480','204','451','10,233'],['Cross-domain / CNN','5,176','14,669','4,029','15,816'],['Cross-domain / Wav2Vec2','10,250','9,595','2,843','17,002']], [150,85,85,85,85])
+p('The middle two columns are errors. For example, the cross-domain CNN incorrectly called 14,669 human recordings Fake. That is why a personal human recording can still get a Fake prediction.')
+p('<b>Interpretation:</b> CNN performs better within this familiar domain. Wav2Vec2 performs better on the different domain, by 15.77 accuracy percentage points, but its 68.66% accuracy still leaves substantial errors. These results support a comparison, not universal reliability.')
+
+page(7,'How the Django website works')
+code('Browser upload -> forms.py -> views.py -> service.py\n -> load checkpoint -> audio.py -> model -> scores\n -> index.html -> results displayed in browser')
+sub('The request, step by step')
+p('1. The browser opens the page through webapp/urls.py. views.index() creates the upload form. You choose CNN, Wav2Vec2 or both.')
+p('2. forms.py accepts WAV, FLAC or OGG files up to 10 MB. The audio loader also checks duration and decodability. An extension alone does not guarantee a valid recording.')
+p('3. views.py calls predict() in service.py. When comparing both models, it rewinds the upload so both models read the same file.')
+p('4. service.py finds cnn.pt or transfer.pt in VOICE_CHECKPOINT_DIR. It loads models on CPU and caches them, avoiding a full reload for every request. A lock prevents simultaneous inference inside this service process.')
+p('5. The model produces two outputs. Softmax converts them into Real and Fake scores. The raw decision is Fake when the Fake score is at least 50%; otherwise it is Real.')
+p('6. The HTML page displays the filename, model results, scores and processing times. The application does not intentionally save an upload as a permanent dataset file; Django may use temporary storage during request processing.')
+sub('Understanding the displayed result')
+p('A score is an <b>uncalibrated model output</b>, not a measured probability that the decision is correct. Even a 100% displayed Fake score can be wrong. Scores from the two models are not averaged into one final classifier.')
+p('The website displays an inconclusive message for Fake scores between 40% and 60%. This is a display heuristic. It does not change the research decision threshold of 50% or the saved test metrics. Agreement between models does not prove authenticity.')
+sub('A remaining presentation issue')
+p('The current HTML footer still mentions ASVspoof 2019, because the interface was originally written for that experiment. Setting VOICE_CHECKPOINT_DIR loads the new XMAD models correctly, but does not update that text. Update the footer and older guide text before your final demonstration so the dataset description matches the selected experiment.')
+
+page(8,'How to run the project: copy these commands')
+p('You do not need to train again each time. Use the saved full-data checkpoints. Open <b>PowerShell</b> and run these commands in the same window.')
+code('cd \"D:\\2end semester\\Deep\\project\"')
+code('$env:VOICE_CHECKPOINT_DIR = "artifacts/runs/20261205_101420_772501/checkpoints"\n\n.\\.venv-gpu\\Scripts\\python.exe manage.py runserver 127.0.0.1:8000')
+p('Open <b>http://127.0.0.1:8000/</b> in your browser. Keep PowerShell open. The server is ready when the terminal prints the development-server address.')
+sub('Use the website')
+p('1. Select <b>Compare both models</b>.<br/>2. Choose a speech file in WAV, FLAC or OGG format.<br/>3. Click <b>Analyze voice</b>.<br/>4. Read both model results and their scores.<br/>5. To test another file, select it and analyze again.')
+p('Use clear English speech for this English experiment. A correct label on one example does not measure overall accuracy. Do not use personal recordings to repeatedly adjust the test threshold and then claim unchanged benchmark results.')
+sub('Stop the website')
+p('Press <b>Ctrl+C</b> in the PowerShell window. Restart with the same commands when needed. No environment activation command is required because the full Python executable path is used.')
+sub('Where your trained models and results are saved')
+code('artifacts/runs/20261205_101420_772501/\n  checkpoints/cnn.pt\n  checkpoints/transfer.pt\n  checkpoints/*_history.json\n  reports/in_domain/\n  reports/cross_domain/\n  experiment.json\n  training.log\n  environment.txt')
+p('Each reports folder contains comparison.csv, per-model metrics JSON, predictions CSV and confusion-matrix PNGs. Use this run, not the earlier smoke run. project.py run uses a different default model folder; the explicit command above selects the correct new checkpoints.')
+
+page(9,'How to train again or add more data')
+sub('A. Train again on the prepared English data')
+p('Run this from the project folder. It starts a new experiment and preserves the previous run. It trains CNN and the Wav2Vec2 head, then evaluates both tests.')
+code('.\\.venv-gpu\\Scripts\\python.exe train_gpu.py --manifests artifacts/xmad_en/manifests --epochs 20 --evaluate')
+p('Keep the terminal open and prevent the computer from sleeping. A new run prints its own folder name. After training, use that folder in VOICE_CHECKPOINT_DIR. This launcher starts a new training run; it does not resume a partially completed optimizer state.')
+sub('B. Add a new dataset carefully')
+p('1. Put the new raw recordings in a separate folder under dataset/raw. Obtain trustworthy Real/Fake labels and speaker/source identities. Do not infer truth from a filename unless the dataset specification defines it.')
+p('2. Build new CSV manifests in a new folder, for example artifacts/custom_en/manifests. The current XMAD preparer reads XMAD metadata; it does not automatically understand arbitrary downloaded audio or a different dataset format. New formats need an adapter or a separate preparation script.')
+code('Required CSV columns:\npath,id,speaker,attack,label\n\nExample row (illustrative; replace with a real existing file):\nD:/audio/human001.wav,human001,speaker01,real,0')
+p('3. Keep the same speaker and original source pair in only one split. Also consider recording sessions, source datasets and duplicate audio. Make the development split from training data only. For a comparable XMAD experiment, preserve the original two test sets untouched.')
+p('4. Check that every listed path exists and can pass load_audio(). Check both labels are present, class counts, speaker separation and cross-split duplicates. A copied summary.json from another dataset is not proof that new data passed the audit.')
+p('5. Create train.csv and dev.csv for learning and selection. Create eval.csv for the held-out test. If test_id.csv is also present, the launcher evaluates test_id.csv as in-domain and eval.csv as cross-domain. It does not automatically read a new test_ood.csv unless eval.csv points to the intended same test data.')
+code('.\\.venv-gpu\\Scripts\\python.exe train_gpu.py --manifests artifacts/custom_en/manifests --epochs 20 --evaluate')
+p('6. Compare against the original run using the same untouched test protocol. More epochs alone do not guarantee improvement; greater training diversity and careful validation matter. If tests have guided new development, disclose that and use a fresh held-out set for an unbiased final assessment.')
+
+page(10,'Reading the code and solving common problems')
+sub('A useful reading order')
+p('<b>First audio.py:</b> follow load_audio() from file to waveform.<br/><b>Then models.py:</b> follow forward() for CNN; follow embed() and head for transfer learning.<br/><b>Then data.py:</b> read read_rows() and AudioDataset.__getitem__().<br/><b>Then pipeline.py:</b> follow train(), checkpoint saving and evaluate().<br/><b>Then train_gpu.py:</b> see how both models and test sets are launched.<br/><b>Finally the website:</b> forms.py -> views.py -> service.py -> index.html. Read settings.py to see how model paths are selected.')
+table([['Problem','What to do'],['Website cannot open','Keep the runserver terminal open. Use the printed local address. Check terminal errors.'],['Port 8000 already in use','Use runserver 127.0.0.1:8001, then open http://127.0.0.1:8001/.'],['Checkpoint missing / old predictions','Set VOICE_CHECKPOINT_DIR in the same terminal before starting Django. Restart the server after changing the model directory.'],['CUDA unavailable','Use .venv-gpu\\Scripts\\python.exe for train_gpu.py; the other environment has CPU PyTorch.'],['GPU out of memory during training','Close other GPU-heavy programs. Lower --cnn-batch-size or --transfer-batch-size; defaults are 8 and 2.'],['Invalid audio or unsupported format','Export as valid WAV, FLAC or OGG. Maximum 10 MB and 60 seconds; speech must not be silent.'],['Human recording predicted Fake','This can be a model generalization error. Check the selected checkpoint and recording, then use the cross-domain results to understand limitations.'],['How to check progress','Open the new run training.log. experiment.json reports running, trained, evaluated or interrupted_or_failed.']], [160,330])
+sub('Repeat the software checks')
+code('.\\.venv-gpu\\Scripts\\python.exe manage.py test detector\n.\\.venv\\Scripts\\python.exe -m unittest discover -s tests -v')
+p('These checks passed during this review: 16 Django tests and 4 dataset-preparation tests. Software tests check behavior; they do not establish detection accuracy. A --smoke run uses tiny subsets to check integration and must not be used as paper results.')
+
+page(11,'What is complete and what your paper should explain')
+sub('Your original objectives')
+p('<b>Transfer learning compared with CNN:</b> implemented and trained. Wav2Vec2 is a frozen pretrained speech feature extractor with a trainable classification head.<br/><b>Evaluation:</b> accuracy, precision, recall, F1, per-class scores, macro F1, confusion matrices and inference time are saved for both models and both tests.<br/><b>Django upload application:</b> implemented, with single-model and same-upload comparison modes.')
+sub('What remains before final submission')
+p('Update the interface footer and old documentation so they identify the English XMAD experiment when it is selected. Demonstrate the website with the exact trained run. Write your paper using the complete reports, including weaker cross-domain results. Public production deployment is not part of the completed local development setup.')
+sub('Suggested paper structure')
+p('<b>1. Introduction:</b> problem, motivation and comparison objectives.<br/><b>2. Related work:</b> verified literature on speech spoofing and pretrained speech models.<br/><b>3. Dataset:</b> English XMAD, counts, sources, speaker split, seed, labels and audit.<br/><b>4. Methods:</b> shared 4-second preprocessing, CNN architecture and frozen Wav2Vec2 head.<br/><b>5. Experimental setup:</b> optimizer, batch sizes, development macro F1, early stopping, GPU and timing method.<br/><b>6. Results:</b> separate in-domain and cross-domain tables, confusion matrices and discussion.<br/><b>7. Limitations and conclusion:</b> what was learned, where models fail and future work.')
+sub('Claims the evidence supports')
+p('For this single English experiment, CNN is more accurate and faster in-domain. Wav2Vec2 transfer learning improves cross-domain accuracy compared with CNN, but both show limited generalization. Do not claim that pretrained transfer learning always wins or that the system proves whether any recording is genuine.')
+p('Limitations include only one language, three cross-domain test speakers, a single training seed, frozen transfer features, four-second center windows and uncalibrated scores. The English study does not measure Persian/Dari performance. Future experiments need additional training diversity and untouched evaluation data.')
+sub('Evidence and useful references')
+p('Project evidence: artifacts/xmad_en/manifests/summary.json; the completed run\'s experiment.json, checkpoint histories, reports and environment.txt. This guide uses those local records and inspected source code. It does not replace a literature review.')
+p('Dataset location: <link href="https://huggingface.co/datasets/unibuc-cs/XMAD-Bench" color="#146858">huggingface.co/datasets/unibuc-cs/XMAD-Bench</link>. Consult its dataset card, license and original publication when preparing your paper and references.')
+p('<b>Your next practical step:</b> run the website using page 8, then open both comparison.csv files and the four confusion-matrix images. You have a completed experiment to explain, with clear strengths and limitations.')
+
+def footer(canvas,doc):
+    canvas.setStrokeColor(colors.HexColor('#d5e1e6')); canvas.line(48,43,547,43)
+    canvas.setFont('Helvetica',8); canvas.setFillColor(colors.HexColor('#607389'))
+    canvas.drawString(48,29,'VoiceCheck | English XMAD experiment | 6 December 2026')
+    canvas.drawRightString(547,29,f'{doc.page}')
+
+SimpleDocTemplate(str(OUT),pagesize=A4,rightMargin=48,leftMargin=48,topMargin=39,bottomMargin=56,title='VoiceCheck - Complete Beginner Project Guide',author='VoiceCheck project').build(story,onFirstPage=footer,onLaterPages=footer)
+print(OUT)

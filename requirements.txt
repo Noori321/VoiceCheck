@@ -1,0 +1,9 @@
+Django>=5.2,<5.3
+torch>=2.6,<3
+torchaudio>=2.6,<3
+numpy>=2,<3
+scipy>=1.14,<2
+soundfile>=0.13,<1
+scikit-learn>=1.6,<2
+matplotlib>=3.9,<4
+tqdm>=4.67,<5

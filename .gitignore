@@ -1,0 +1,9 @@
+.venv/
+.venv-gpu/
+__pycache__/
+*.pyc
+dataset/
+artifacts/
+.cache/
+db.sqlite3
+media/

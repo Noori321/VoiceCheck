@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!requirements.txt
+!manage.py
+!webapp/
+!webapp/**
+!detector/
+!detector/**
+!voice_detection/
+!voice_detection/**
+**/__pycache__/
+**/*.pyc

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VoiceCheck | AI Voice Detection</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#182d43;font:16px/1.6 system-ui,sans-serif}
+    main{width:100%;max-width:1040px;margin:40px auto;padding:24px}.tag{color:#146858;font-size:12px;letter-spacing:2px;font-weight:700}
+    h1{font-size:clamp(30px,5vw,44px);line-height:1.15;margin:14px 0}h2{font-size:22px;margin:0 0 12px}h3{margin:10px 0}
+    p{color:#536578}.card{background:white;padding:28px;border-radius:18px;border:1px solid #dce4ec;margin-top:24px;box-shadow:0 12px 35px #20395708}
+    label{display:block;font-weight:600;margin:20px 0 8px}select,input{width:100%;min-width:0;max-width:100%;padding:13px;border:1px solid #cbd6df;border-radius:8px;background:#f9fbfc;font:inherit}
+    button{background:#146858;color:white;border:0;padding:14px 25px;border-radius:9px;font:inherit;font-weight:600;margin-top:20px;cursor:pointer}button:disabled{opacity:.65}
+    .errorlist,.error{color:#a82b38}.prediction{font-size:25px;font-weight:750;line-height:1.3;margin:16px 0}.small{font-size:14px}.notice{padding:12px 16px;background:#fff5d9;color:#73510b;border-radius:8px}
+    .facts,.status{display:flex;gap:24px;flex-wrap:wrap}.status{gap:10px;margin:22px 0}.badge{background:#e7efed;border-radius:30px;padding:6px 12px;font-size:12px}.missing{background:#f3e8e8}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px}.grid .card{margin-top:20px;min-width:0}
+    .score{height:12px;width:100%;accent-color:#146858}.fact{font-size:14px}.fact strong{font-size:19px}.filename{overflow-wrap:anywhere;font-weight:600}
+    summary{cursor:pointer;font-weight:650}details p{margin-bottom:0}code{background:#edf2f5;padding:2px 5px;border-radius:4px;font-size:13px}footer{margin:28px 0;font-size:13px;color:#607389}
+    .table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;margin:18px 0;font-size:14px}th,td{text-align:left;vertical-align:top;padding:10px 8px;border-bottom:1px solid #e1e7ed}th{background:#f3f6fa}.window-note{display:block;color:#647588;font-size:12px}.baseline{background:#f4f7fa;border-radius:10px;padding:14px 16px;margin-top:18px}.review-list{color:#73510b;padding-left:20px}.method{font-size:14px;color:#146858;font-weight:650}
+  </style>
+</head>
+<body><main>
+  <div class="tag">VOICECHECK / RESEARCH PROJECT</div>
+  <h1>One recording.<br>Listen across its windows.</h1>
+  <p>Analyze the start, center and end with Wav2Vec2, our primary research model. Keep the center-only method and CNN available for comparison.</p>
+  <p class="notice"><strong>Experimental research scores.</strong> External evaluation found substantial errors on unfamiliar recordings. Even agreeing windows can be wrong. Use an independent assessment before treating a recording as authentic or generated.</p>
+  <div class="status">{% for model in models %}<span class="badge {% if not model.ready %}missing{% endif %}">{{ model.name }}: {% if model.ready %}checkpoint available{% else %}training required{% endif %}</span>{% endfor %}</div>
+  <section class="card">
+    <h2>Analyze a recording</h2>
+    <p class="small">1. Choose a method. &nbsp; 2. Upload English speech. &nbsp; 3. Inspect the window scores and any review guidance.</p>
+    <p class="small">WAV, FLAC or OGG / Up to 10 MB / 0.1-60 seconds</p>
+    <p class="small">Start, center and end each use up to 4 seconds. Longer recordings are sampled at these positions, not analyzed continuously.</p>
+    <form method="post" enctype="multipart/form-data" id="upload-form">
+      {% csrf_token %}{{ form.as_p }}
+      <button type="submit" id="submit">Analyze voice</button>
+    </form>
+    {% if error %}<p role="alert" class="error">{{ error }}</p>{% endif %}
+  </section>
+  {% if results %}<section aria-live="polite">
+    <p class="filename">Uploaded recording: {{ filename }}</p>
+    {% if comparison %}<div class="card">
+      <h2>{{ comparison.title }}</h2>
+      {% if comparison.demo %}<p class="notice">Demo checkpoints are in use. Neither agreement nor disagreement establishes whether this recording is real or fake. Train both models on the full training split and evaluate them first.</p>
+      {% elif comparison.disagree %}<p class="notice">The classifiers are on different sides of the 50% cutoff. Treat this comparison as inconclusive; neither model provides ground truth.</p>
+      {% elif comparison.inconclusive %}<p class="notice">The raw labels agree, but at least one result needs review. Agreement does not establish authenticity.</p>
+      {% else %}<p>Both classifiers give the same label. Agreement does not prove the recording is authentic or generated.</p>{% endif %}
+    </div>{% endif %}
+    <div class="grid">{% for result in results %}<article class="card">
+      <span class="tag">{{ result.model_name }}</span>
+      <p class="method">{% if result.analysis_mode == 'multi' %}Start / center / end analysis{% else %}Center-window baseline{% endif %}</p>
+      <div class="prediction">{{ result.verdict }}</div>
+      {% if result.smoke_model %}<p class="notice">Trained on a small test subset{% if result.subset_limit %} (limit {{ result.subset_limit }} recordings){% endif %}. This demonstrates the software; it is not a trained detector ready for use.</p>{% endif %}
+      {% if result.analysis_mode == 'multi' %}
+      {% if result.needs_review %}<div class="notice"><strong>Review guidance</strong><ul class="review-list">{% for reason in result.review_reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div>{% endif %}
+      <p><strong>Combined raw label: {{ result.label }}</strong><br><span class="small">Mean Fake score across {{ result.unique_windows }} distinct valid window{{ result.unique_windows|pluralize }}. Fake at 50% or above.</span></p>
+      {% else %}<p><strong>Raw classifier label: {{ result.label }}</strong><br><span class="small">Fake if score is at least 50%; otherwise Real.</span></p>{% endif %}
+      <label for="score-{{ result.model }}">Fake model score: {{ result.fake_probability }}%</label>
+      <progress class="score" id="score-{{ result.model }}" value="{{ result.fake_probability }}" max="100">{{ result.fake_probability }}%</progress>
+      <div class="facts"><p class="fact">Real model score<br><strong>{{ result.real_probability }}%</strong></p><p class="fact">Processing time<br><strong>{{ result.inference_ms }} ms</strong></p></div>
+      {% if result.analysis_mode == 'multi' %}
+      <div class="table-wrap"><table>
+        <caption>Scores for each sampled window</caption>
+        <thead><tr><th scope="col">Window / time</th><th scope="col">Fake score</th><th scope="col">Raw label</th></tr></thead>
+        <tbody>{% for window in result.windows %}<tr>
+          <th scope="row">{{ window.title }}<span class="window-note">{{ window.start_seconds|floatformat:2 }}-{{ window.end_seconds|floatformat:2 }} s</span></th>
+          <td>{% if window.issue %}Unavailable{% else %}{{ window.fake_probability }}%{% endif %}
+            {% if window.duplicate_of %}<span class="window-note">Same audio as {{ window.duplicate_of }}; counted once.</span>{% endif %}
+            {% if window.issue %}<span class="window-note">{{ window.issue }}</span>{% endif %}</td>
+          <td>{% if window.issue %}-{% else %}{{ window.label }}{% endif %}</td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      <p class="small">Recording duration: {{ result.duration }} s. Window score range: {{ result.spread_percentage_points }} percentage points. Overlapping windows are correlated; agreement is not independent evidence.</p>
+      <div class="baseline"><strong>Center-only baseline on this upload</strong>
+        {% if result.center_available %}<p class="small">Raw label: <strong>{{ result.center_label }}</strong> / Fake score: <strong>{{ result.center_fake_probability }}%</strong></p>
+        {% else %}<p class="small">The center window is silent. No center-only prediction is available.</p>{% endif %}
+      </div>
+      <p class="notice small">Experimental review rule: at least two distinct valid windows, matching labels and a score range no greater than 20 percentage points. Silent windows and the 40-60% combined-score band also trigger review. This has not been validated as a confidence guarantee or a proven improvement.</p>
+      {% elif result.near_cutoff %}<p class="notice">Close to the decision cutoff. A score near 50% can easily produce a different label from another model.</p>{% endif %}
+      <p class="small">Scores are uncalibrated outputs, not the chance that the answer is correct. The 40-60% review band is a display rule, not a measured confidence interval.</p>
+      <p class="small">Model input: {{ result.seconds }} seconds per window.{% if result.epoch %} Selected epoch: {{ result.epoch }}.{% endif %}{% if result.training_samples %} Training recordings: {{ result.training_samples }}.{% endif %} Shorter inputs repeat to fit. Processing time uses CPU, excludes model loading and includes the selected method's preprocessing and predictions.</p>
+    </article>{% endfor %}</div>
+    <p class="small">Browsers clear file inputs after submission. To analyze again, select the recording again; the file name above identifies this result.</p>
+  </section>{% endif %}
+  <!-- <section class="card">
+    <h2>Understand the project</h2>
+    <details open><summary>What does the multi-window method do?</summary><p>The same trained model scores the start, center and end of your recording. The combined score averages distinct valid windows once each. Identical crops are not extra votes. This method reuses the existing model and does not retrain it. It samples the recording rather than checking every moment.</p></details>
+    <details><summary>Why does a short recording need review?</summary><p>A recording at most four seconds long has no different start, center and end inputs. The model can still produce a raw score, but temporal stability cannot be measured from one distinct input. Repeating that input does not provide additional evidence. You can select the center-only baseline to see the original method.</p></details>
+    <details><summary>Why can models or windows give different labels?</summary><p>Different audio sections can contain different sounds, and separate models learn different patterns. A label changes when its Fake score crosses 50%. Agreement, disagreement and a confident-looking score are all model behavior, not ground truth.</p></details>
+    <details><summary>Why use Wav2Vec2?</summary><p>The CNN learns from spectrograms from scratch. Wav2Vec2 already learned speech representations from a large collection of recordings. We keep that feature extractor frozen and train a small real/fake classifier on top. This is transfer learning. It is a useful comparison, but evaluation must establish whether it beats the CNN.</p></details>
+    <details><summary>How was this project evaluated?</summary><p>The saved models were trained on English XMAD-Bench and tested on separate in-domain and cross-domain partitions. The temporal-window study also used the full development set and a pinned, separately acquired 1,000-clip English In-the-Wild subset with fixed model weights and review rules. The external test showed a large generalization gap. The final report includes errors, review coverage and processing cost. You do not need to retrain the models to run this demonstration.</p></details>
+  </section> -->
+  <!-- <footer>Research prototype: results depend on the selected trained checkpoints and may not generalize to new generators, languages, noise or recording devices. Uploaded audio is processed for this request and is not permanently saved by the application. Use recordings you have permission to analyze.</footer> -->
+</main><script>document.getElementById('upload-form').addEventListener('submit',()=>{const b=document.getElementById('submit');b.disabled=true;b.textContent='Analyzing...';});</script></body></html>

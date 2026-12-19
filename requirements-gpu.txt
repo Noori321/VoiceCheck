@@ -1,0 +1,10 @@
+# First install torch==2.7.1 and torchaudio==2.7.1 from the official cu128 index.
+torch==2.7.1
+torchaudio==2.7.1
+Django>=5.2,<5.3
+numpy>=2,<3
+scipy>=1.14,<2
+soundfile>=0.13,<1
+scikit-learn>=1.6,<2
+matplotlib>=3.9,<4
+tqdm>=4.67,<5
